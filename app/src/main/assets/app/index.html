@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10231d">
+  <title>Clawlink V3.84</title>
+  <meta name="color-scheme" content="dark light">
+  <style>
+    html, body, #app-shell { background:#0b0b0d; color:#f2f2f4; }
+    html[data-theme="LIGHT"], html[data-theme="LIGHT"] body, html[data-theme="LIGHT"] #app-shell { background:#f4f6fa; color:#172235; }
+    /* Critical first-paint UI: visible before the full app bundle executes. */
+    .chat-list.is-loading { display:block; min-height:120px; }
+    .chat-skeleton-row { height:75px; display:flex; align-items:center; gap:12px; padding:10px; }
+    .chat-skeleton-avatar { width:50px; height:50px; flex:0 0 50px; border-radius:50%; }
+    .chat-skeleton-copy { flex:1; min-width:0; display:grid; gap:9px; }
+    .chat-skeleton-line { display:block; height:10px; border-radius:8px; }
+    .chat-skeleton-name { width:43%; }
+    .chat-skeleton-preview { width:72%; height:8px; }
+    .chat-skeleton-time { width:32px; height:8px; margin-left:auto; }
+    .chat-skeleton-avatar,.chat-skeleton-line,.chat-skeleton-time { position:relative; overflow:hidden; background:#29292f; }
+    .chat-skeleton-avatar:after,.chat-skeleton-line:after,.chat-skeleton-time:after { content:""; position:absolute; inset:0; transform:translateX(-100%); background:linear-gradient(90deg,transparent,rgba(255,255,255,.13),transparent); animation:claw-first-paint-shimmer 1.15s ease-in-out infinite; }
+    @keyframes claw-first-paint-shimmer { to { transform:translateX(100%); } }
+    .home-search-fab,.home-add-contact-fab { visibility:visible; opacity:1; }
+    @media (prefers-reduced-motion:reduce) { .chat-skeleton-avatar:after,.chat-skeleton-line:after,.chat-skeleton-time:after { animation:none; } }
+
+    html[data-theme="LIGHT"], html[data-theme="LIGHT"] body,
+    html[data-theme="LIGHT"] #app-shell { background:#f4f6fa; color:#172235; }
+  </style>
+  <script>
+    // Apply the saved native theme before the stylesheet paints its first frame.
+    (function () {
+      try {
+        var bridge = window.ClawLink;
+        var snapshot = bridge && typeof bridge.getThemeSnapshot === "function"
+          ? JSON.parse(bridge.getThemeSnapshot() || "null") : null;
+        var settings = snapshot && snapshot.settings || {};
+        var theme = String(settings.theme || "DARK").toUpperCase();
+        var dark = theme === "DARK" || (theme === "SYSTEM" && matchMedia("(prefers-color-scheme: dark)").matches);
+        var root = document.documentElement;
+        root.dataset.theme = dark ? "DARK" : "LIGHT";
+        root.dataset.accent = settings.accent || "BLUE";
+      } catch (_) {
+        document.documentElement.dataset.theme = "DARK";
+        document.documentElement.dataset.accent = "BLUE";
+      }
+    })();
+  </script>
+  <link rel="icon" type="image/png" href="clawlink-icon.png">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="styles/navigation.css">
+  <link rel="stylesheet" href="styles/assistant.css">
+</head>
+<body>
+  <div class="app-shell" id="app-shell" data-page="chats">
+    <section class="intro-screen" id="intro-screen" role="dialog" aria-modal="true" aria-label="Welcome to ClawLink" hidden>
+      <div class="intro-topbar">
+        <div class="intro-brand"><img src="clawlink-icon.png" alt=""><span>CLAWLINK</span></div>
+        <button class="intro-skip" id="intro-skip" type="button">Skip intro</button>
+      </div>
+      <div class="intro-main">
+        <div class="intro-slide active" data-intro-slide="0">
+          <div class="intro-art intro-art-welcome">
+            <div class="welcome-halo"></div>
+            <div class="welcome-device">
+              <div class="welcome-device-top"><span></span><b>Good evening</b><i>•••</i></div>
+              <div class="welcome-device-title">Your people, <em>closer.</em></div>
+              <div class="welcome-avatar-row">
+                <img src="intro/person-ava.jpg" alt=""><img src="intro/person-noah.jpg" alt=""><img src="intro/person-zara.jpg" alt=""><img src="intro/person-eli.jpg" alt="">
+                <span>+ your world</span>
+              </div>
+              <div class="welcome-preview"><img src="intro/team-photo.jpg" alt=""><div><b>Life, in every conversation.</b><small>Messages · Groups · AI</small></div><span class="welcome-live-dot"></span></div>
+            </div>
+            <div class="welcome-float welcome-float-a"><span data-icon="chat"></span><b>Stay connected</b></div>
+            <div class="welcome-float welcome-float-b"><span data-icon="sparkles"></span><b>Work smarter</b></div>
+            <span class="welcome-orbit-dot"></span>
+          </div>
+          <div class="intro-copy"><p class="intro-eyebrow">MEET YOUR NEW COMMUNICATION SPACE</p><h1>Your conversations.<br><em>Elevated.</em></h1><p>ClawLink brings your WhatsApp conversations and a capable AI assistant into one focused, beautifully organised space.</p></div>
+        </div>
+        <div class="intro-slide" data-intro-slide="1" hidden>
+          <div class="intro-art intro-art-messages">
+            <div class="messages-glass-panel">
+              <div class="messages-panel-head"><div><small>YOUR INBOX</small><b>Recent conversations</b></div><span class="messages-online">Illustrative preview</span></div>
+              <div class="intro-message-card"><img class="intro-avatar" src="intro/person-ava.jpg" alt=""><span><b>Ava Mensah</b><small>That sounds perfect. See you soon!</small></span><time>Now</time><i class="intro-read">✓✓</i></div>
+              <div class="intro-message-card"><img class="intro-avatar" src="intro/person-noah.jpg" alt=""><span><b>Noah Williams</b><small><span class="typing-dots"><i></i><i></i><i></i></span> typing</small></span><time>2m</time><i class="intro-unread">2</i></div>
+              <div class="messages-media-row"><img src="intro/team-photo.jpg" alt=""><div><b>Photos that tell the story</b><small>Media stays with the conversation</small></div><span data-icon="image"></span></div>
+            </div>
+            <div class="messages-floating-tag"><span data-icon="users"></span> Personal chats & groups</div>
+          </div>
+          <div class="intro-copy"><p class="intro-eyebrow">EVERY THREAD, IN ITS PLACE</p><h1>Keep everyone<br><em>within reach.</em></h1><p>Move between personal chats and groups, follow the details, and work with supported photos, documents and voice messages.</p></div>
+        </div>
+        <div class="intro-slide" data-intro-slide="2" hidden>
+          <div class="intro-art intro-art-ai">
+            <div class="ai-scene-glow"></div>
+            <div class="intro-ai-orb"><img src="ai/earth-blue-marble.png" alt="Earth"></div>
+            <div class="ai-orbit ai-orbit-one"></div><div class="ai-orbit ai-orbit-two"></div>
+            <div class="ai-assistant-card"><div class="ai-assistant-head"><span class="ai-spark-icon" data-icon="sparkles"></span><div><b>ClawLink AI</b><small>Ready when you are</small></div><i></i></div><div class="ai-user-bubble">Can you help me reply?</div><div class="ai-reply-bubble"><span>Here’s a clear, friendly draft…</span><div class="ai-reply-foot"><span data-icon="check"></span> Review before sending</div></div></div>
+            <div class="intro-ai-chip chip-top"><span data-icon="sparkles"></span> Your AI assistant</div>
+          </div>
+          <div class="intro-copy"><p class="intro-eyebrow">A LITTLE MORE INTELLIGENCE</p><h1>Think clearly.<br><em>Move faster.</em></h1><p>Draft thoughtful replies, understand conversations and get help with everyday tasks. You stay in charge of what gets sent.</p></div>
+        </div>
+        <div class="intro-slide" data-intro-slide="3" hidden>
+          <div class="intro-art intro-art-private">
+            <div class="control-glass-panel">
+              <div class="control-panel-head"><div><small>YOUR CONTROL CENTRE</small><b>Set your boundaries</b></div><span data-icon="sliders"></span></div>
+              <div class="control-setting"><span class="control-setting-icon" data-icon="users"></span><div><b>Choose conversations</b><small>Allow only selected chats</small></div><span class="control-toggle on"><i></i></span></div>
+              <div class="control-setting"><span class="control-setting-icon" data-icon="clock"></span><div><b>Quiet hours</b><small>Pause automation on schedule</small></div><span class="control-toggle on"><i></i></span></div>
+              <div class="control-setting"><span class="control-setting-icon" data-icon="shield"></span><div><b>Review before sending</b><small>You decide what goes out</small></div><span class="control-toggle"><i></i></span></div>
+              <div class="control-status"><span data-icon="check"></span> Your settings are in your hands</div>
+            </div>
+            <div class="control-avatar-stack"><img src="intro/person-ava.jpg" alt=""><img src="intro/person-noah.jpg" alt=""><img src="intro/person-zara.jpg" alt=""></div>
+          </div>
+          <div class="intro-copy"><p class="intro-eyebrow">BUILT AROUND YOUR CHOICES</p><h1>Helpful by design.<br><em>Always your call.</em></h1><p>Choose where AI can help, set quiet hours, and switch automation off whenever you want. Nothing is enabled just by viewing this introduction.</p></div>
+        </div>
+      </div>
+      <div class="intro-footer">
+        <div class="intro-progress" id="intro-progress" aria-label="Introduction progress">
+          <button class="intro-dot active" type="button" data-intro-go="0" aria-label="Go to introduction page 1"></button>
+          <button class="intro-dot" type="button" data-intro-go="1" aria-label="Go to introduction page 2"></button>
+          <button class="intro-dot" type="button" data-intro-go="2" aria-label="Go to introduction page 3"></button>
+          <button class="intro-dot" type="button" data-intro-go="3" aria-label="Go to introduction page 4"></button>
+        </div>
+        <div class="intro-controls">
+          <button class="intro-back" id="intro-back" type="button" disabled>Back</button>
+          <button class="intro-next" id="intro-next" type="button">Continue <span aria-hidden="true">→</span></button>
+        </div>
+        <p class="intro-footnote">You can change your choices at any time in Settings.</p>
+      </div>
+    </section>
+    <aside class="nav-rail" aria-label="Primary navigation">
+      <button class="brand-mark" data-page-link="chats" aria-label="ClawLink home">
+        <img src="clawlink-icon.png" alt="">
+      </button>
+      <div class="rail-links">
+        <button class="rail-link active" data-page-link="chats" aria-label="Chats" aria-current="page">
+          <span data-icon="chat"></span><span class="rail-label">Chats</span><span class="rail-badge" id="rail-unread">0</span>
+        </button>
+        <button class="rail-link" data-page-link="assistant" aria-label="AI assistant">
+          <span data-icon="assistant"></span><span class="rail-label">Assistant</span>
+        </button>
+        <button class="rail-link" data-page-link="whatsapp" aria-label="WhatsApp connection">
+          <span data-icon="whatsapp"></span><span class="rail-label">WhatsApp</span>
+        </button>
+        <button class="rail-link" data-page-link="settings" aria-label="Settings">
+          <span data-icon="settings"></span><span class="rail-label">Settings</span>
+        </button>
+      </div>
+      <button class="rail-profile" data-page-link="whatsapp" aria-label="View connection">
+        <span class="presence-dot" id="rail-presence"></span><span data-icon="user"></span>
+      </button>
+    </aside>
+
+    <main class="main-shell">
+      <header class="mobile-header">
+        <div class="mobile-header-left">
+          <button class="mobile-brand" data-page-link="chats" aria-label="ClawLink home"><strong>Clawlink V3.84</strong></button>
+        </div>
+        <div class="mobile-header-actions"><button class="icon-button soft" id="mobile-overflow-button" aria-label="More options" title="More options"><span data-icon="more"></span></button><button class="mobile-presence" data-page-link="whatsapp" aria-label="Connection status"><span class="presence-dot"></span><span id="mobile-status">Connected</span></button></div>
+      </header>
+
+      <section class="page chats-page active" id="page-chats" aria-label="Chats">
+        <div class="chat-list-pane" id="chat-list-pane">
+          <div class="chat-list-header">
+            <div class="heading-row">
+              <div><p class="eyebrow">YOUR SPACE</p><h1>Messages</h1></div>
+              <div class="heading-actions"><button class="icon-button soft" id="new-chat-button" aria-label="New chat is not available yet" title="New chat is not available yet" disabled><span data-icon="edit"></span></button><button class="icon-button soft overflow-trigger" id="top-overflow-button" aria-label="More options" title="More options"><span data-icon="more"></span></button></div>
+            </div>
+            <button class="connection-pill" id="connection-pill" data-page-link="whatsapp">
+              <span class="presence-dot"></span><span id="connection-pill-text">WhatsApp connected</span><span data-icon="chevron-right"></span>
+            </button>
+            <div class="filter-row" role="group" aria-label="Filter conversations">
+              <button class="filter-chip active" data-filter="all">All</button>
+              <button class="filter-chip" data-filter="unread">Unread <span id="unread-filter-count"></span></button>
+              <button class="filter-chip" data-filter="groups">Groups</button>
+              <button class="filter-chip" data-filter="ai">AI on</button>
+              <button class="filter-chip" data-filter="leads">Leads</button>
+              <button class="filter-chip" data-filter="channels">Channels</button>
+              <button class="filter-chip filter-add" id="create-list-button" aria-label="Create a contact list" title="Create a list"><span data-icon="plus"></span></button>
+            </div>
+          </div>
+          <div class="chat-list is-loading" id="chat-list" role="list" aria-label="Loading conversations"></div>
+          <script>
+            (function () {
+              var list = document.getElementById("chat-list");
+              if (!list) return;
+              var count = 0;
+              try {
+                var cached = JSON.parse(localStorage.getItem("clawlink-chat-list-cache-v1") || "null");
+                if (Array.isArray(cached)) count = cached.length;
+              } catch (_) {}
+              if (!count) {
+                try { if (window.ClawLink && typeof window.ClawLink.getChatCount === "function") count = window.ClawLink.getChatCount() || 0; } catch (_) {}
+              }
+              if (!count) { list.classList.remove("is-loading"); list.removeAttribute("aria-label"); return; }
+              var rows = "";
+              // Every chat that is known to exist gets a matching placeholder row
+              // so the first paint reflects the real list instead of a token
+              // handful of rows. The cached/native snapshot replaces these as
+              // soon as it is ready.
+              count = Math.min(count, 600);
+              var skeletonRow = '<div class="chat-skeleton-row" aria-hidden="true"><span class="chat-skeleton-avatar"></span><span class="chat-skeleton-copy"><i class="chat-skeleton-line chat-skeleton-name"></i><i class="chat-skeleton-line chat-skeleton-preview"></i></span><i class="chat-skeleton-time"></i></div>';
+              for (var i = 0; i < count; i++) rows += skeletonRow;
+              list.innerHTML = rows;
+            })();
+          </script>
+          <button class="home-add-contact-fab" id="home-add-contact-fab" type="button" aria-label="Add contact" title="Add contact"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button class="home-search-fab" id="home-search-fab" type="button" aria-label="Search conversations" title="Search conversations"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+          <div class="list-footer"><span class="tiny-lock" data-icon="lock"></span>Your messages stay on this device</div>
+        </div>
+        <div class="conversation-pane" id="conversation-pane"></div>
+      </section>
+
+      <section class="page conversation-pane assistant-chat-page" id="page-assistant" aria-label="Clawlink chat" hidden>
+        <div class="conversation-header conversation-floating-controls assistant-conversation-header">
+          <button class="icon-button assistant-back-button" id="assistant-back" type="button" aria-label="Back to chats" title="Back to chats"><span data-icon="chevron-left"></span></button>
+          <span class="avatar assistant-avatar" aria-label="Clawlink"><img class="avatar-photo" src="clawlink-icon.png" alt="Clawlink" decoding="async"></span>
+          <div class="conversation-actions"><button class="ai-control active" id="assistant-ai-toggle" type="button" aria-pressed="true" title="Toggle AI"><span class="assistant-ai-toggle-icon" data-icon="sparkles"></span><span>AI on</span></button><button class="icon-button" id="assistant-read-aloud" type="button" aria-label="Read latest AI response aloud" title="Read latest response aloud"><span data-icon="volume"></span></button><button class="icon-button soft" id="assistant-control-button" type="button" aria-label="AI controls" aria-expanded="false" title="AI controls"><span data-icon="more"></span></button></div>
+        </div>
+        <div class="assistant-control-scrim" id="assistant-control-scrim" hidden></div>
+        <div class="assistant-control-menu" id="assistant-control-menu" hidden><div class="assistant-control-heading"><div><strong>AI controls</strong><small>Pause all AI activity across ClawLink</small></div></div><label class="assistant-global-toggle"><span><b>Global AI switch</b><small id="assistant-global-status">AI is active</small></span><input type="checkbox" id="assistant-global-enabled" checked><i aria-hidden="true"></i></label><p class="assistant-control-note">Turning AI off blocks assistant requests and automated AI replies. WhatsApp messaging and syncing remain available.</p><button type="button" class="assistant-control-settings" data-open-settings="automation">Open AI settings</button></div>
+        <div class="message-scroll" id="assistant-scroll"><div id="assistant-content"></div></div>
+        <div class="assistant-attachments" id="assistant-attachments" hidden></div>
+        <form class="message-composer" id="assistant-form" hidden>
+            <button class="chat-dock-back assistant-dock-back" id="assistant-dock-back" type="button" aria-label="Back to chats" title="Back to chats"><span data-icon="chevron-left"></span></button>
+            <div class="composer-input-wrap"><button class="assistant-plus-button" id="assistant-attach" type="button" aria-label="Attach a file"><span data-icon="plus"></span></button><textarea class="chat-nav-input" id="assistant-input" rows="1" maxlength="32000" placeholder="Message" aria-label="Message Clawlink"></textarea><button class="assistant-image-button" id="assistant-image" type="button" aria-label="Attach an image"><span data-icon="image"></span></button><button class="assistant-mic-button" id="assistant-mic" type="button" aria-label="Record a voice note"><span data-icon="mic"></span></button><button class="send-button assistant-send-button" id="assistant-send" type="submit" aria-label="Send" hidden><span data-icon="send"></span></button><input id="assistant-file" type="file" accept="*/*" multiple hidden><input id="assistant-image-file" type="file" accept="image/*" hidden></div>
+          </form>
+      </section>
+
+      <section class="page scroll-page whatsapp-page" id="page-whatsapp" aria-label="WhatsApp connection" hidden>
+        <div class="content-width">
+          <div class="page-title-block"><p class="eyebrow">THE REAL WHATSAPP, BUILT IN</p><h1>Your connection</h1><p>Pair once. ClawLink keeps the official web session alive and ready.</p></div>
+          <div class="connection-hero card">
+            <div class="connection-orbit"><span data-icon="whatsapp"></span><i></i><i></i></div>
+            <div class="connection-copy"><span class="status-label" id="connection-status-label"><span class="presence-dot"></span>CONNECTED</span><h2 id="connection-title">WhatsApp is right here</h2><p id="connection-description">Your session is linked and listening for new messages.</p><p class="last-active" id="last-active"></p></div>
+            <div class="connection-actions"><button class="button primary" id="open-live"><span data-icon="qr"></span><span id="open-live-label">Connect WhatsApp</span></button><button class="button secondary" id="reconnect"><span data-icon="refresh"></span>Reconnect</button></div>
+          </div>
+          <div class="pairing-qr-panel card" id="pairing-qr-panel" hidden>
+            <div class="pairing-qr-copy"><p class="eyebrow">SECURE DEVICE LINK</p><h3>Link with your phone number</h3><p id="pairing-qr-status">Enter your WhatsApp number, including country code. WhatsApp will generate a one-time code.</p></div>
+            <div class="phone-pairing-controls" id="phone-pairing-controls"><label for="pairing-phone-number">WhatsApp phone number</label><input id="pairing-phone-number" type="tel" inputmode="tel" autocomplete="tel" placeholder="+233XXXXXXXXX"><button class="button primary" id="start-phone-pairing" type="button">Get linking code</button><div class="phone-pairing-code" id="phone-pairing-code" hidden aria-live="polite"></div><p class="pairing-qr-footnote">On your primary phone: WhatsApp → Linked devices → Link a device → Link with phone number, then enter the code shown here.</p><button class="text-button" id="use-qr-pairing" type="button">Use QR code instead</button></div>
+            <img id="pairing-qr-image" alt="Temporary WhatsApp device-linking QR code" hidden>
+            <p class="pairing-qr-footnote" id="qr-pairing-footnote" hidden>The QR code refreshes automatically and is kept only in memory. Keep this screen open while pairing.</p>
+          </div>
+          <div class="connection-grid">
+            <div class="card session-card"><div class="card-heading"><span class="feature-icon green" data-icon="shield"></span><div><h3>Built to stay linked</h3><p>Lifecycle protection for your session</p></div></div><ul class="check-list"><li><span data-icon="check"></span>Persistent cookies and browser storage</li><li><span data-icon="check"></span>Foreground background connection</li><li><span data-icon="check"></span>Network-aware automatic recovery</li><li><span data-icon="check"></span>Boot and app-update restart</li></ul></div>
+            <div class="card pairing-card"><div class="card-heading"><span class="feature-icon blue" data-icon="qr"></span><div><h3>Need to link or switch account?</h3><p>Use WhatsApp phone-number linking or QR as a backup</p></div></div><ol class="pairing-steps"><li><span>1</span>Tap <b>Connect WhatsApp</b> and enter your number with country code.</li><li><span>2</span>WhatsApp creates a one-time code. ClawLink displays that code.</li><li><span>3</span>On your primary phone, open <b>Linked devices → Link a device → Link with phone number</b> and enter the code.</li></ol><button class="text-button" id="pairing-open">Open connection options<span data-icon="arrow-right"></span></button></div>
+          </div>
+          <div class="section-title-row"><div><p class="eyebrow">ONE TAP AWAY</p><h2>Everything WhatsApp does best</h2></div></div>
+          <div class="capability-grid">
+            <button class="capability-card" data-live-capability="chats"><span class="feature-icon green" data-icon="chat"></span><span><b>Messages & groups</b><small>Read and reply inside ClawLink</small></span><span data-icon="chevron-right"></span></button>
+            <button class="capability-card" data-live-capability="status"><span class="feature-icon purple" data-icon="status"></span><span><b>Status & channels</b><small>Browse supported feeds in the app</small></span><span data-icon="chevron-right"></span></button>
+            <button class="capability-card" data-live-capability="media"><span class="feature-icon orange" data-icon="image"></span><span><b>Photos & documents</b><small>Send and preview photos, videos and files</small></span><span data-icon="chevron-right"></span></button>
+            <button class="capability-card" data-live-capability="voice"><span class="feature-icon blue" data-icon="mic"></span><span><b>Voice & rich replies</b><small>Use supported in-app controls</small></span><span data-icon="chevron-right"></span></button>
+          </div>
+          <p class="capability-note"><span data-icon="info"></span>ClawLink keeps the WhatsApp connection in the background and handles supported tasks inside this app. Unsupported actions stay unavailable instead of opening another client.</p>
+          <button class="danger-link" id="unlink-button">Unlink WhatsApp session</button>
+        </div>
+      </section>
+
+      <section class="page scroll-page settings-page" id="page-settings" aria-label="Settings" hidden>
+        <div class="content-width settings-width">
+          <div class="page-title-block settings-title"><div><p class="eyebrow">MAKE IT YOURS</p><h1>Settings</h1><p>Automation that follows your boundaries—not the other way around.</p></div><span class="save-state" id="save-state"><span data-icon="check"></span>Saved</span></div>
+          <nav class="settings-tabs" aria-label="Settings sections">
+            <button class="active" data-settings-tab="automation"><span data-icon="bolt"></span>Automation</button>
+            <button data-settings-tab="provider"><span data-icon="cpu"></span>AI provider</button>
+            <button data-settings-tab="business"><span data-icon="briefcase"></span>Business</button>
+            <button data-settings-tab="style"><span data-icon="assistant"></span>Style</button>
+            <button data-settings-tab="experience"><span data-icon="palette"></span>Appearance</button>
+            <button data-settings-tab="profiles"><span data-icon="user"></span>Profiles</button>
+            <button data-settings-tab="connection"><span data-icon="wifi"></span>Connection</button>
+            <button data-settings-tab="sync"><span data-icon="database"></span>Sync</button>
+          </nav>
+
+          <div class="settings-panel active" data-settings-panel="automation">
+            <div class="settings-card card emphasis-card"><div class="setting-row"><div class="setting-leading"><span class="feature-icon green" data-icon="assistant"></span><div><h3>AI auto-reply</h3><p>The master switch. Off means ClawLink never sends AI replies.</p></div></div><label class="switch"><input type="checkbox" data-setting="automationEnabled" aria-label="Enable AI auto-reply"><span></span></label></div></div>
+            <div class="settings-card card"><div class="card-title"><h2>Who can the AI reply to?</h2><p>Set a default, then fine-tune any conversation from its chat controls.</p></div>
+              <div class="field"><label for="direct-scope">Direct messages</label><select id="direct-scope" data-setting="directScope"><option value="OFF">Off — no automatic direct replies</option><option value="NEW">New people only — first message in a new chat</option><option value="ALL">Everyone who messages me</option><option value="SELECTED">Only chats I explicitly turn on</option></select><small id="direct-scope-help">A safe way to welcome a new person once, without automating existing chats.</small></div>
+              <div class="field"><label for="group-scope">Group chats</label><select id="group-scope" data-setting="groupScope"><option value="OFF">Off — no automatic group replies</option><option value="MENTIONS">Only when I’m mentioned</option><option value="ALL">All group messages</option><option value="SELECTED">Only groups I explicitly turn on</option></select><small>Per-chat “Always” can override a scope. “Never” always wins.</small></div>
+              <div class="field"><label>AI reply allowlist</label><button class="button secondary full-mobile" id="edit-ai-allowlist" type="button"><span data-icon="sliders"></span>Choose allowed chats</button><small id="ai-allowlist-status">No chats on the allowlist yet.</small></div>
+              <button class="button secondary full-mobile" id="manage-chat-rules"><span data-icon="sliders"></span>Manage per-chat rules</button>
+            </div>
+            <div class="settings-card card"><div class="card-title"><h2>Timing & automatic messages</h2><p>Control when automation speaks and greet people even while you are away.</p></div>
+              <div class="setting-row bordered"><div><h3>Reply to missed backlog</h3><p>Reply to messages received while ClawLink was offline. Off avoids surprising replies to old messages.</p></div><label class="switch"><input type="checkbox" data-setting="replyToBacklog" aria-label="Reply to missed backlog"><span></span></label></div>
+              <div class="setting-row"><div><h3>Quiet hours</h3><p>Pause automatic replies on a daily schedule.</p></div><label class="switch"><input type="checkbox" data-setting="quietHours" aria-label="Enable quiet hours"><span></span></label></div>
+              <div class="time-range" id="quiet-time-fields"><div class="field"><label for="quiet-start">Starts</label><input id="quiet-start" type="time" data-setting="quietStart"></div><span data-icon="arrow-right"></span><div class="field"><label for="quiet-end">Ends</label><input id="quiet-end" type="time" data-setting="quietEnd"></div></div>
+              <div class="setting-row bordered top-gap"><div><h3>Welcome message</h3><p>Auto-greet a new conversation with a friendly first reply.</p></div><label class="switch"><input type="checkbox" data-setting="welcomeEnabled" aria-label="Welcome message"><span></span></label></div>
+              <div class="field" id="welcome-message-field"><label for="welcome-message">Welcome text</label><textarea id="welcome-message" rows="3" maxlength="1500" data-setting="welcomeMessage" placeholder="Hi! Thanks for messaging {business}. How can we help you today?"></textarea><small>Use {business} to insert your business name.</small></div>
+              <div class="setting-row bordered"><div><h3>Away auto-reply</h3><p>Tell customers you are away during the hours below.</p></div><label class="switch"><input type="checkbox" data-setting="awayEnabled" aria-label="Away auto-reply"><span></span></label></div>
+              <div class="time-range" id="away-time-fields"><div class="field"><label for="away-start">Away from</label><input id="away-start" type="time" data-setting="awayStart"></div><span data-icon="arrow-right"></span><div class="field"><label for="away-end">Away until</label><input id="away-end" type="time" data-setting="awayEnd"></div></div>
+              <div class="field" id="away-message-field"><label for="away-message">Away text</label><textarea id="away-message" rows="3" maxlength="1500" data-setting="awayMessage"></textarea></div>
+            </div>
+            <div class="settings-card card emphasis-card">
+              <div class="card-title"><h2>Intelligent attention</h2><p>ClawLink checks each new incoming message locally and alerts you when it appears urgent or needs a response. It does not send replies.</p></div>
+              <div class="setting-row"><div><h3>Attention alerts</h3><p>Detect urgent requests, deadlines, payment issues and direct questions. Duplicate alerts are suppressed.</p></div><label class="switch"><input type="checkbox" data-setting="attentionEnabled" aria-label="Enable intelligent attention alerts"><span></span></label></div>
+              <div class="setting-row bordered"><div><h3>Include group chats</h3><p>Also analyse new messages in groups. Disabled by default only if you switch it off here.</p></div><label class="switch"><input type="checkbox" data-setting="attentionGroups" aria-label="Include group chats in attention alerts"><span></span></label></div>
+              <small>Alerts respect your existing Quiet hours. Needs attention and Serious attention use separate Android notification channels. Message content is not sent to an AI provider for this feature.</small>
+            </div>
+            <div class="settings-card card"><div class="card-title"><h2>Keyword rules</h2><p>Instant, deterministic replies for FAQs like pricing, delivery or opening hours.</p></div>
+              <div class="manage-list" id="rules-list"></div>
+              <button class="button secondary full-mobile" id="add-rule"><span data-icon="plus"></span>Add keyword rule</button>
+            </div>
+            <div class="settings-card card"><div class="card-title"><h2>Quick replies</h2><p>Ready-made snippets you can drop into any chat.</p></div>
+              <div class="manage-list" id="quick-replies-list"></div>
+              <button class="button secondary full-mobile" id="add-quick-reply"><span data-icon="plus"></span>Add quick reply</button>
+            </div>
+            <div class="settings-card card"><div class="card-title"><h2>Scheduled messages</h2><p>Queue a message for later. ClawLink sends it when WhatsApp is connected.</p></div>
+              <div class="manage-list" id="scheduled-list"></div>
+              <button class="button secondary full-mobile" id="add-scheduled"><span data-icon="calendar"></span>Schedule a message</button>
+            </div>
+          </div>
+
+          <div class="settings-panel" data-settings-panel="provider" hidden>
+            <div class="settings-card card"><div class="card-title"><h2>AI provider</h2><p>Use any OpenAI-compatible chat-completions endpoint. Your key is encrypted with Android Keystore and never returned to the interface.</p></div>
+              <div class="field"><label for="provider-choice">Provider</label><select id="provider-choice" data-setting="provider"><option value="openai">OpenAI</option><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="deepseek">DeepSeek</option><option value="together">Together AI</option><option value="mistral">Mistral</option><option value="nvidia">NVIDIA NIM</option><option value="gemini">Google Gemini</option><option value="opencode">OpenCode</option><option value="custom">Custom OpenAI-compatible provider</option></select><small>Choose a provider, enter its API key, then connect to load the models available to your account.</small></div>
+              <div class="field" id="custom-endpoint-field" hidden><label for="base-url">Chat completions URL</label><input id="base-url" type="url" data-setting="baseUrl" spellcheck="false" placeholder="https://api.example.com/v1/chat/completions"><small>HTTPS required, except for local/private-network models.</small></div>
+              <div class="field"><label for="api-key">API key</label><div class="secret-field"><input id="api-key" type="password" autocomplete="new-password" placeholder="Paste your provider API key"><button class="icon-button" id="toggle-key" type="button" aria-label="Show API key"><span data-icon="eye"></span></button></div><small id="key-status">No key saved yet</small></div>
+              <div class="button-row"><button class="button primary" id="test-provider"><span data-icon="link"></span>Connect & load models</button></div><div class="inline-result" id="provider-result" role="status" hidden></div>
+              <div class="field"><label for="model-name">Primary model</label><select id="model-name" data-setting="model"><option value="gpt-4o-mini">Connect to load models</option></select></div>
+              <div class="field"><label for="fallback-model">Fallback model <span class="muted">(optional)</span></label><select id="fallback-model" data-setting="fallbackModel"><option value="">No fallback</option></select><small>Automatically try this model when the primary model returns a quota or rate-limit error. It must be available from the same provider.</small></div>
+              <button class="button secondary" id="save-provider"><span data-icon="check"></span>Save provider settings</button>
+            </div>
+            <div class="settings-card card"><div class="card-title"><h2>Instructions & context</h2><p>Control the AI’s core rules and how much conversation it sees.</p></div>
+              <div class="field"><label for="system-prompt">Core instructions</label><textarea id="system-prompt" data-setting="systemPrompt" rows="5" maxlength="12000"></textarea><small>Per-chat instructions can add to this without replacing your global boundaries.</small></div>
+              <div class="range-field"><div><label for="temperature">Creativity</label><output id="temperature-value">0.7</output></div><input id="temperature" type="range" min="0" max="2" step="0.1" data-setting="temperature"><div class="range-labels"><span>Focused</span><span>Expressive</span></div></div>
+              <div class="two-fields"><div class="field"><label for="context-messages">Messages of context</label><input id="context-messages" type="number" min="2" max="40" data-setting="contextMessages"></div><div class="field"><label for="max-tokens">Reply length limit</label><select id="max-tokens" data-setting="maxTokens"><option value="100">Short · 100 tokens</option><option value="220">Balanced · 220 tokens</option><option value="450">Detailed · 450 tokens</option><option value="800">Long · 800 tokens</option></select></div></div>
+            </div>
+          </div>
+
+          <div class="settings-panel" data-settings-panel="business" hidden>
+            <div class="settings-card card"><div class="card-title"><h2>Business profile</h2><p>The AI uses this profile to answer customers accurately—pricing, hours, location, products and services.</p></div>
+              <div class="two-fields"><div class="field"><label for="business-name">Business name</label><input id="business-name" type="text" maxlength="120" data-setting="businessName" placeholder="e.g. Claw & Co."></div><div class="field"><label for="business-hours">Hours</label><input id="business-hours" type="text" maxlength="500" data-setting="businessHours" placeholder="Mon–Fri 9am–6pm"></div></div>
+              <div class="field"><label for="business-about">About the business</label><textarea id="business-about" rows="3" maxlength="2000" data-setting="businessAbout" placeholder="What you sell, who you serve, and how you like to talk to customers."></textarea></div>
+              <div class="field"><label for="business-location">Location & contact</label><input id="business-location" type="text" maxlength="500" data-setting="businessLocation" placeholder="Address, website, phone or delivery area"></div>
+              <div class="field"><label for="business-catalog">Products, services & pricing</label><textarea id="business-catalog" rows="6" maxlength="4000" data-setting="businessCatalog" placeholder="List products, services, prices and anything the AI should never invent."></textarea><small>When a customer asks about something not listed here, the AI will avoid making it up.</small></div>
+            </div>
+          </div>
+
+          <div class="settings-panel" data-settings-panel="style" hidden>
+            <div class="settings-card card"><div class="card-title"><h2>Voice & personality</h2><p>Shape how your AI sounds on WhatsApp.</p></div>
+              <div class="two-fields"><div class="field"><label for="reply-style">Reply style</label><select id="reply-style" data-setting="replyStyle"><option value="FRIENDLY">Friendly & warm</option><option value="PROFESSIONAL">Professional & clear</option><option value="CASUAL">Casual & conversational</option><option value="CONCISE">Short & direct</option></select></div><div class="field"><label for="personality">Personality</label><select id="personality" data-setting="personality"><option value="WARM">Warm</option><option value="DIRECT">Direct</option><option value="WITTY">Witty</option><option value="FORMAL">Formal</option></select></div></div>
+              <div class="two-fields"><div class="field"><label for="reply-language">Reply language</label><input id="reply-language" type="text" maxlength="60" data-setting="replyLanguage" placeholder="AUTO or e.g. English, Spanish"></div><div class="field"><label for="signature">Signature</label><input id="signature" type="text" maxlength="200" data-setting="signature" placeholder="e.g. — Maya, Claw & Co."></div></div>
+            </div>
+            <div class="settings-card card"><div class="card-title"><h2>Natural delivery</h2><p>Make replies feel human, not instant and robotic.</p></div>
+              <div class="setting-row bordered"><div><h3>Typing indicator</h3><p>Show “typing…” on WhatsApp before a reply is sent.</p></div><label class="switch"><input type="checkbox" data-setting="showTyping" aria-label="Show typing indicator"><span></span></label></div>
+              <div class="range-field"><div><label for="reply-delay">Reply delay</label><output id="reply-delay-value">2s</output></div><input id="reply-delay" type="range" min="0" max="10" step="1" data-setting="replyDelaySec"><div class="range-labels"><span>Instant</span><span>10 seconds</span></div></div>
+            </div>
+            <div class="settings-card card"><div class="card-title"><h2>Media understanding</h2><p>Let the AI read photos and voice notes sent by customers.</p></div>
+              <div class="setting-row bordered"><div><h3>Understand photos & stickers</h3><p>Send images to your vision-capable AI model for context.</p></div><label class="switch"><input type="checkbox" data-setting="visionEnabled" aria-label="Understand photos and stickers"><span></span></label></div>
+              <div class="setting-row bordered"><div><h3>Transcribe voice notes</h3><p>Turn voice notes into text before replying.</p></div><label class="switch"><input type="checkbox" data-setting="voiceEnabled" aria-label="Transcribe voice notes"><span></span></label></div>
+              <div class="field"><label for="transcription-model">Transcription model</label><input id="transcription-model" type="text" maxlength="60" data-setting="transcriptionModel" placeholder="whisper-1"><small>Uses your provider’s /audio/transcriptions endpoint.</small></div>
+            </div>
+          </div>
+
+          <div class="settings-panel" data-settings-panel="experience" hidden>
+            <div class="settings-card card"><div class="card-title"><h2>Look & feel</h2><p>A space that feels like yours, on every screen.</p></div>
+              <div class="field"><label>Theme</label><div class="theme-choices" role="group" aria-label="Theme"><button data-theme-choice="SYSTEM"><span data-icon="monitor"></span>System</button><button data-theme-choice="LIGHT"><span data-icon="sun"></span>Light</button><button data-theme-choice="DARK"><span data-icon="moon"></span>Dark</button></div></div>
+              <div class="field"><label>Accent</label><div class="accent-choices" role="group" aria-label="Accent color"><button data-accent-choice="GREEN" class="green" aria-label="WhatsApp green"></button><button data-accent-choice="BLUE" class="blue" aria-label="Messenger blue"></button><button data-accent-choice="VIOLET" class="violet" aria-label="Violet"></button><button data-accent-choice="CORAL" class="coral" aria-label="Coral"></button></div></div>
+              <div class="setting-row"><div><h3>Compact conversations</h3><p>Fit more chats and messages on screen.</p></div><label class="switch"><input type="checkbox" data-setting="compact" aria-label="Compact conversations"><span></span></label></div>
+              <div class="setting-row bordered"><div><h3>Chat backgrounds</h3><p>Choose a photo or looping video for the Chats screen and conversations.</p></div><button class="button secondary" id="open-background-settings" type="button">Customize</button></div>
+            </div>
+            <div class="settings-card card"><div class="card-title"><h2>Sounds & feedback</h2><p>A subtle ring for incoming messages, never a noisy distraction.</p></div>
+              <div class="setting-row bordered"><div><h3>Incoming message ring</h3><p>Play a soft, Messenger-style ping.</p></div><div class="setting-actions"><button class="icon-button soft sound-toggle" data-sound-preview="message" aria-label="Preview incoming sound"><span data-icon="play"></span></button><label class="switch"><input type="checkbox" data-setting="messageSound" aria-label="Incoming message ring"><span></span></label></div></div>
+              <div class="setting-row bordered"><div><h3>Sent message sound</h3><p>A lighter cue after WhatsApp accepts your message.</p></div><div class="setting-actions"><button class="icon-button soft sound-toggle" data-sound-preview="sent" aria-label="Preview sent sound"><span data-icon="play"></span></button><label class="switch"><input type="checkbox" data-setting="sentSound" aria-label="Sent message sound"><span></span></label></div></div>
+              <div class="setting-row"><div><h3>Vibration</h3><p>A short tactile cue with incoming messages.</p></div><div class="setting-actions"><button class="icon-button soft sound-toggle" data-sound-preview="vibration" aria-label="Preview vibration"><span data-icon="play"></span></button><label class="switch"><input type="checkbox" data-setting="vibration" aria-label="Vibration"><span></span></label></div></div>
+            </div>
+          </div>
+
+          <div class="settings-panel" data-settings-panel="profiles" hidden>
+            <div class="settings-card card">
+              <div class="card-title"><h2>Contact profiles</h2><p>Fallback picture for individual contacts when their WhatsApp photo is unavailable. A real WhatsApp photo always takes priority.</p></div>
+              <div class="profile-default-preview"><img id="default-avatar-preview" src="profile-default.jpg" alt="Default contact profile picture"><div><b>Default contact picture</b><small id="default-avatar-label">ClawLink default</small></div></div>
+              <div class="button-row profile-image-actions"><label class="button primary" for="default-avatar-file"><span data-icon="upload"></span>Choose custom image</label><input id="default-avatar-file" type="file" accept="image/*" hidden><button class="button secondary" id="reset-default-avatar" type="button">Use ClawLink default</button></div>
+            </div>
+            <div class="settings-card card">
+              <div class="card-title"><h2>Group profiles</h2><p>Set a separate fallback picture for groups when a group's WhatsApp photo is unavailable.</p></div>
+              <div class="profile-default-preview"><img id="group-avatar-preview" src="profile-default.jpg" alt="Default group profile picture"><div><b>Default group picture</b><small id="group-avatar-label">ClawLink default</small></div></div>
+              <div class="button-row profile-image-actions"><label class="button primary" for="group-avatar-file"><span data-icon="upload"></span>Choose group image</label><input id="group-avatar-file" type="file" accept="image/*" hidden><button class="button secondary" id="reset-group-avatar" type="button">Use ClawLink default</button></div>
+            </div>
+            <div class="settings-card card">
+              <div class="card-title"><h2>Channel profiles</h2><p>Set a separate fallback picture for WhatsApp channels when a channel's image is unavailable.</p></div>
+              <div class="profile-default-preview"><img id="channel-avatar-preview" src="profile-default.jpg" alt="Default channel profile picture"><div><b>Default channel picture</b><small id="channel-avatar-label">ClawLink default</small></div></div>
+              <div class="button-row profile-image-actions"><label class="button primary" for="channel-avatar-file"><span data-icon="upload"></span>Choose channel image</label><input id="channel-avatar-file" type="file" accept="image/*" hidden><button class="button secondary" id="reset-channel-avatar" type="button">Use ClawLink default</button></div>
+            </div>
+            <div class="settings-card card"><div class="card-title"><h2>Template profile pictures</h2><p>Choose one of the profile pictures saved on this device. Your selection is stored locally.</p></div><div class="profile-template-grid" id="profile-template-grid">
+              <button class="profile-template-choice" type="button" data-profile-template="template-01.jpg"><img src="profile-templates/template-01.jpg" alt="Template profile picture 1"><span>Template 1</span></button>
+              <button class="profile-template-choice" type="button" data-profile-template="template-02.jpg"><img src="profile-templates/template-02.jpg" alt="Template profile picture 2"><span>Template 2</span></button>
+              <button class="profile-template-choice" type="button" data-profile-template="template-03.jpg"><img src="profile-templates/template-03.jpg" alt="Template profile picture 3"><span>Template 3</span></button>
+              <button class="profile-template-choice" type="button" data-profile-template="template-04.webp"><img src="profile-templates/template-04.webp" alt="Template profile picture 4"><span>Template 4</span></button>
+              <button class="profile-template-choice" type="button" data-profile-template="template-05.jpg"><img src="profile-templates/template-05.jpg" alt="Template profile picture 5"><span>Template 5</span></button>
+            </div></div>
+          </div>
+
+          <div class="settings-panel" data-settings-panel="sync" hidden>
+            <div class="settings-card card"><div class="card-title"><h2>Reinstall-safe backup</h2><p>Messages, stickers, media and settings are mirrored to <b>Android/media/app.waweb.local/ClawLink</b> on this phone and restored automatically the first time ClawLink opens after a reinstall.</p></div>
+              <p id="backup-status" class="muted">Checking backup…</p>
+              <div class="button-row"><button class="button secondary" id="backup-now" type="button">Back up now</button><span class="muted">Restore happens automatically after reinstall.</span></div>
+            </div>
+            <div class="settings-card card" id="notion-sync-card"><div class="card-title"><h2>Notion Sync</h2><p>Sign in with Notion to archive chats as Notion pages in the same structure as the local archive: “ClawLink Chats” → Personal Chats or Groups → contact → year → month → day, with the messages inside each day.</p></div>
+              <div class="setting-row"><div><h3>Auto-sync new messages</h3><p id="notion-sync-status">Not connected</p></div><label class="switch"><input id="notion-auto-sync" type="checkbox"><span></span></label></div>
+              <div class="field"><label for="notion-timing">Logging timing</label><select id="notion-timing"><option value="0">Immediately after each message</option><option value="900">Every 15 minutes</option><option value="1800">Every 30 minutes</option><option value="3600">Every hour</option></select><small>Same structure as the local archive: ClawLink Chats → Personal Chats/Groups → contact → year → month → day.</small></div>
+              <div class="field"><label for="notion-client-id">OAuth Client ID</label><input id="notion-client-id" type="text" autocomplete="off" spellcheck="false" placeholder="From notion.so/my-integrations"></div>
+              <div class="field"><label for="notion-client-secret">OAuth Client Secret</label><input id="notion-client-secret" type="password" autocomplete="new-password" placeholder="Stored on this device"><small id="notion-secret-status">No client secret saved</small></div>
+              <p class="muted notion-hint">Redirect URI for your Notion public integration: <code>clawlink://notion-oauth</code></p>
+              <div class="button-row"><button class="button primary" id="notion-connect" type="button">Connect with Notion</button><button class="button secondary" id="notion-save" type="button">Save OAuth settings</button></div>
+              <div class="field top-gap"><label for="notion-token">Or paste an integration access token</label><input id="notion-token" type="password" autocomplete="new-password" spellcheck="false" placeholder="secret_… or ntn_…"><small>Create an internal integration at notion.so/my-integrations, share your parent page with it, then paste its token here and save.</small></div>
+              <div class="field"><label for="notion-parent">Parent page link or ID</label><input id="notion-parent" type="url" spellcheck="false" placeholder="https://www.notion.so/My-Page-…"><small>ClawLink creates a “ClawLink Chats” subpage inside this page. Keep it unshared with the integration only if you want sync blocked.</small></div>
+              <div class="button-row"><button class="button primary" id="notion-sync-now" type="button">Sync now</button><button class="button secondary" id="notion-stop" type="button">Stop</button><button class="button danger-secondary" id="notion-disconnect" type="button">Disconnect</button></div>
+              <p id="notion-result" role="status" class="muted"></p>
+            </div>
+            <div class="settings-card card"><div class="card-title"><h2>Local Sync</h2><p>Keep a readable copy of messages in the app's accessible folder on this device: <b>Android/media/app.waweb.local/ClawLink/messages</b>. Incoming and sent messages are archived automatically; nothing is sent by this feature.</p></div>
+              <div class="setting-row"><div><h3>Enable Local Sync</h3><p id="local-sync-status">Always on · saved to the app folder.</p></div><label class="switch"><input id="local-sync-enabled" type="checkbox"><span></span></label></div>
+              <div class="button-row"><span id="local-sync-folder-label" class="muted"></span></div>
+            </div>
+            <div class="settings-card card"><div class="card-title"><h2>Obsidian Sync</h2><p>Send the same archive to a desktop Obsidian vault. Choose the Local REST API plugin, or an Obsidian MCP server. Your computer must be reachable from this phone.</p></div>
+              <div class="setting-row"><div><h3>Enable Obsidian Sync</h3><p id="obsidian-sync-status">Not connected</p></div><label class="switch"><input id="obsidian-sync-enabled" type="checkbox"><span></span></label></div>
+              <div class="field"><label for="obsidian-mode">Connection mode</label><select id="obsidian-mode"><option value="rest">Local REST API (API key)</option><option value="mcp">MCP server (URL + password)</option></select></div>
+              <div id="obsidian-rest-fields">
+                <div class="field"><label for="obsidian-url">Local REST API address</label><input id="obsidian-url" type="url" placeholder="https://192.168.1.10:27124" autocomplete="url"><small>Use your computer's LAN address, not localhost. HTTP may be insecure.</small></div>
+                <div class="field"><label for="obsidian-key">API key</label><input id="obsidian-key" type="password" autocomplete="new-password" placeholder="Stored encrypted on this device"><small id="obsidian-key-status">No API key saved</small></div>
+              </div>
+              <div id="obsidian-mcp-fields" hidden>
+                <div class="field"><label for="obsidian-mcp-url">MCP server URL</label><input id="obsidian-mcp-url" type="url" placeholder="http://192.168.1.10:3000/mcp" autocomplete="url"><small>Open the server page in your browser to sign in or enter the server password, then authorize ClawLink below.</small></div>
+                <div class="button-row"><button class="button secondary" id="obsidian-mcp-open" type="button">Open MCP server in browser</button></div>
+                <div class="field"><label for="obsidian-mcp-key">Server password / token</label><input id="obsidian-mcp-key" type="password" autocomplete="new-password" placeholder="Paste the password or access token"><small id="obsidian-mcp-key-status">Stored encrypted on this device</small></div>
+              </div>
+              <div class="field"><label for="obsidian-path">Folder inside the vault</label><input id="obsidian-path" type="text" value="ClawVault" placeholder="ClawVault"></div>
+              <div class="button-row"><button class="button secondary" id="obsidian-test" type="button">Test connection</button><button class="button primary" id="obsidian-save" type="button">Save Obsidian settings</button></div><p id="obsidian-result" role="status" class="muted"></p>
+            </div>
+            <div class="settings-card card"><div class="card-title"><h2>Archive frequency</h2><p>Live writes are recommended. Batching delays writes but not local message storage.</p></div>
+              <div class="field"><label for="archive-interval">Write interval</label><select id="archive-interval"><option value="0">Live · after each message</option><option value="30">Every 30 seconds</option><option value="1800">Every 30 minutes</option></select></div>
+              <small>Archive folders are organised by Personal Chats, Groups and Channels, then year/month/day. Community membership is recorded when WhatsApp exposes it; groups remain groups.</small>
+            </div>
+          </div>
+
+          <div class="settings-panel" data-settings-panel="connection" hidden>
+            <div class="settings-card card"><div class="card-title"><h2>Background connection</h2><p>Keep WhatsApp available when ClawLink is closed.</p></div>
+              <div class="setting-row bordered"><div><h3>Run in the background</h3><p>Uses a low-priority ongoing notification. Recommended for reliable sessions.</p></div><label class="switch"><input type="checkbox" data-setting="backgroundSync" aria-label="Run in background"><span></span></label></div>
+              <div class="setting-row"><div><h3>Keep CPU awake for sync</h3><p>Improves reliability on aggressive battery managers, but uses more battery.</p></div><label class="switch"><input type="checkbox" data-setting="wakeLock" aria-label="Keep CPU awake"><span></span></label></div>
+              <div class="button-row"><button class="button secondary" id="battery-optimization" type="button"><span data-icon="bolt"></span>Allow unrestricted battery use</button></div>
+              <div class="battery-note"><span data-icon="info"></span>For best results, allow unrestricted battery use for ClawLink in Android settings and disable WebView data clearing in cleaner apps.</div>
+            </div>
+            <div class="settings-card card"><div class="card-title"><h2>Local data</h2><p>Message history in ClawLink is stored only on this device.</p></div><button class="button danger-secondary" id="clear-history"><span data-icon="trash"></span>Clear ClawLink local data</button></div>
+            <div class="settings-card card version-card"><img class="version-logo" src="clawlink-icon.png" alt=""><div><b>Clawlink V3.84</b><small id="version-label">Version 3.84 · Open-source core</small></div></div>
+            <div class="settings-card card intro-replay-card"><div><h3>App introduction</h3><p>View the ClawLink introduction again.</p></div><button class="button secondary" id="replay-intro" type="button">View introduction</button></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Primary navigation">
+      <button class="active" data-page-link="chats" aria-current="page"><span data-icon="chat"></span><span>Chats</span><i id="bottom-unread"></i></button>
+      <button data-page-link="assistant"><span data-icon="assistant"></span><span>Assistant</span></button>
+      <button data-page-link="whatsapp"><span data-icon="whatsapp"></span><span>WhatsApp</span></button>
+      <button data-page-link="settings"><span data-icon="settings"></span><span>Settings</span></button>
+    </nav>
+  </div>
+  <div id="modal-root"></div>
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <audio id="incoming-audio" src="message.wav" preload="auto"></audio>
+  <audio id="sent-audio" src="sent.wav" preload="auto"></audio>
+  <script defer src="chat_import.js"></script>
+  <script defer src="giphy-config.local.js"></script>
+  <script defer src="emoji-data.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>
