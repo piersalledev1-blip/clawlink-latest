@@ -11,15 +11,25 @@ android {
         applicationId = "app.waweb.local"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "3.84"
+        versionCode = 40
+        versionName = "4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildFeatures { buildConfig = true }
 
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+        debug {
+            isMinifyEnabled = false
+        }
     }
 
     compileOptions {
